@@ -4,8 +4,10 @@ on:
   schedule:
     - cron: '0 14 * * *'  # Runs daily at 7:30 PM IST (14:00 UTC)
   workflow_dispatch:       # Allows manual 1-click test runs anytime
-  permissions:
+  
+permissions:
   contents: write
+
 jobs:
   auto-publish:
     runs-on: ubuntu-latest
