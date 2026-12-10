@@ -17,6 +17,9 @@ READY_DIR = "ready_to_upload"
 HISTORY_FILE = "past_titles.txt"
 FPS = 30
 
+# If Google retires a model, the bot tries the next one. Edit this list when needed.
+TEXT_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
+
 os.makedirs(RAW_DIR, exist_ok=True)
 os.makedirs(TEMP_DIR, exist_ok=True)
 os.makedirs(READY_DIR, exist_ok=True)
@@ -79,10 +82,11 @@ def generate_infinite_story():
 
     client = genai.Client(api_key=api_key)
 
-    for attempt in range(4):
+    for attempt in range(6):
         genre = random.choice(GENRES)
         setting = random.choice(SETTINGS)
         twist = random.choice(TWISTS)
+        model_name = TEXT_MODELS[attempt % len(TEXT_MODELS)]
 
         prompt = f"""
 You are a viral YouTube Shorts scriptwriter.
@@ -115,8 +119,9 @@ Return ONLY valid JSON with these keys:
 }}
 """
         try:
+            print(f"Story attempt {attempt+1} using {model_name}...")
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model=model_name,
                 contents=prompt,
                 config={"response_mime_type": "application/json", "temperature": 1.2}
             )
