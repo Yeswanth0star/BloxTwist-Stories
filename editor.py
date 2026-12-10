@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import time
 import random
@@ -20,39 +21,36 @@ os.makedirs(RAW_DIR, exist_ok=True)
 os.makedirs(TEMP_DIR, exist_ok=True)
 os.makedirs(READY_DIR, exist_ok=True)
 
-# ---- MAIN CHARACTER: same description in every scene (edit freely) ----
+# ---------- MAIN CHARACTER (same in every scene, edit freely) ----------
 CHARACTER = ("a Roblox-style blocky character with messy orange hair, "
              "a blue hoodie with a yellow lightning bolt, and round white glasses")
 STYLE = ("3D animated movie style, Pixar-like render, cinematic lighting, "
          "high detail, vertical composition, no text")
 
-NICHES = [
-    "Mind-bending sci-fi world where everyone has a hidden rule, timer, or number above their head",
-    "Creepy two-sentence horror expanded into a suspenseful 50-second first-person mystery",
-    "Emotional plot-twist story about family, friendship, or sacrifice with a shocking ending",
-    "Impossible survival choice where one small decision saves or dooms the main character",
-    "Weird glitch in reality / parallel universe story that feels eerily real",
-    "Unexplained true-style mystery or urban legend told in fast first-person storytelling"
+# ---------- STORY INGREDIENTS (random mix = new idea every run) ----------
+GENRES = [
+    "psychological thriller", "sci-fi", "family-friendly supernatural horror",
+    "heartbreaking drama", "dark fantasy", "time loop mystery", "urban legend",
+    "dystopian future", "haunted place", "survival story", "secret identity",
+    "alternate reality", "cursed object", "detective mystery", "ghost story",
+    "post-apocalyptic", "dream world", "space horror", "small-town mystery"
+]
+SETTINGS = [
+    "a school at night", "an abandoned arcade", "a lonely highway", "a hospital",
+    "a space station", "an underwater base", "a snowy village", "a school bus",
+    "a theme park after closing", "a basement", "a floating city", "a library",
+    "a camping trip", "a train station", "a new neighborhood", "a video game server"
+]
+TWISTS = [
+    "the narrator is actually the villain", "the narrator was gone the whole time",
+    "the helper is the real threat", "it was all a time loop",
+    "the warning was meant for someone else", "the narrator is the monster",
+    "the person they saved was the danger", "the narrator is not human",
+    "the rescue was a trap", "a hidden rule explains everything",
+    "the narrator is the one being watched", "a tiny kind act changes the ending"
 ]
 
 VOICES = ["en-US-ChristopherNeural", "en-US-GuyNeural", "en-US-AndrewNeural"]
-
-OFFLINE_FALLBACK = {
-    "title": "You Can Only See How People Die… Until You Look In A Mirror 😱 #shorts",
-    "description": "Every time I touch someone, I see their final second. Today I accidentally touched my own reflection.\n\n#shorts #storytime #plottwist #scary",
-    "tags": ["shorts", "storytime", "plot twist", "scary story", "viral"],
-    "script": "Since I was ten years old, every time I shook someone's hand, I saw a three second flash of how they would die. Most were peaceful. Old age in a hospital bed. Sleep. Nothing scary. So I started wearing gloves everywhere just to live a normal life. Yesterday, a kid dropped his basketball into the street right in front of a speeding truck. Without thinking, I pulled my glove off, grabbed his arm, and yanked him back onto the sidewalk. I braced myself for the vision. Instead, I saw nothing. Complete darkness. Confused, I looked at the kid, and he smiled and said, thank you, you saved me. Then I realized why I saw nothing. You can only see someone's future if they still have one. And when I looked down at my own bare hand, the vision finally started.",
-    "scenes": [
-        "a child shaking hands with an old man in a bright school hallway, glowing flash of light",
-        "the character wearing gloves while walking through a busy city street",
-        "a basketball bouncing into a road with a speeding truck far away",
-        "the character pulling off a glove and grabbing a boy's arm on the sidewalk",
-        "the character frozen with wide eyes, everything around them going black",
-        "a smiling boy saying thank you on a sunny sidewalk",
-        "the character staring at their bare hand in shock, dark moody lighting",
-        "a glowing vision flashing from the character's hand, dramatic light rays"
-    ]
-}
 
 GENERIC_SCENES = [
     "the character standing alone in a dark hallway",
@@ -66,57 +64,78 @@ GENERIC_SCENES = [
 ]
 
 
+# ---------- STORY ----------
 def generate_infinite_story():
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
-        print("No GEMINI_API_KEY found, using offline fallback story.")
-        return OFFLINE_FALLBACK
+        print("No GEMINI_API_KEY. Stopping so we never upload a repeated story.")
+        return None
 
-    past_titles = []
+    past = []
     if os.path.exists(HISTORY_FILE):
         with open(HISTORY_FILE, "r", encoding="utf-8") as f:
-            past_titles = [line.strip() for line in f if line.strip()][-50:]
+            past = [line.strip() for line in f if line.strip()][-60:]
+    past_titles = [p.split(" || ")[0] for p in past]
 
-    niche = random.choice(NICHES)
     client = genai.Client(api_key=api_key)
 
-    prompt = f"""
-You are a viral YouTube Shorts scriptwriter getting millions of views.
-Write ONE completely original, addictive first-person story in this niche:
-"{niche}"
+    for attempt in range(4):
+        genre = random.choice(GENRES)
+        setting = random.choice(SETTINGS)
+        twist = random.choice(TWISTS)
 
-Strict rules:
-1. Hook in the VERY FIRST SENTENCE (shocking rule, mystery, or dilemma in under 12 words).
+        prompt = f"""
+You are a viral YouTube Shorts scriptwriter.
+Invent ONE brand-new, original first-person story.
+
+Genre: {genre}
+Setting: {setting}
+Twist type: {twist}
+
+Stories already made (do NOT reuse any idea, situation, character or twist from these):
+{past}
+
+Rules:
+1. Hook in the VERY FIRST SENTENCE (under 12 words).
 2. Length: 115 to 140 words (about 45 to 55 seconds spoken).
-3. Simple everyday English, fast pacing, short punchy sentences, and a jaw-dropping twist in the final sentence.
-4. Family-friendly / YouTube safe (no gore, no self-harm, no profanity).
-5. Must be completely different from these past titles: {past_titles}
-6. Also write exactly 8 "scenes" in story order. Each scene is one short English sentence
-   (under 20 words) describing the setting, action and emotion for an illustration.
-   The narrator is the main character: write "the character" and NEVER describe their looks.
-   No text, no gore, nothing graphic.
+3. Simple English, short punchy sentences, a jaw-dropping twist in the final sentence.
+4. Family-friendly and YouTube safe (no gore, no self-harm, no profanity).
+5. Write exactly 8 "scenes" in story order. Each is one English sentence (under 20 words)
+   describing setting, action and emotion for an illustration. The narrator is "the character".
+   Never describe their looks. No text in the image, nothing graphic.
 
-Return ONLY valid JSON with these exact keys:
+Return ONLY valid JSON with these keys:
 {{
   "title": "Catchy curiosity title under 70 chars with 1 emoji and #shorts",
+  "premise": "One sentence describing the core idea and twist",
   "description": "2-sentence teaser + 4 relevant hashtags",
   "tags": ["shorts", "storytime", "plottwist", "viral", "stories"],
-  "script": "The full spoken narration text only, no stage directions",
+  "script": "The full spoken narration text only",
   "scenes": ["scene 1", "scene 2", "scene 3", "scene 4", "scene 5", "scene 6", "scene 7", "scene 8"]
 }}
 """
-    try:
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config={"response_mime_type": "application/json"}
-        )
-        return json.loads(response.text)
-    except Exception as e:
-        print(f"AI generation failed ({e}), using offline fallback.")
-        return OFFLINE_FALLBACK
+        try:
+            response = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=prompt,
+                config={"response_mime_type": "application/json", "temperature": 1.2}
+            )
+            story = json.loads(response.text)
+            if story["title"].strip() in past_titles:
+                print("Duplicate title, trying again...")
+                continue
+            if not story.get("script") or len(story.get("scenes", [])) < 3:
+                print("Incomplete story, trying again...")
+                continue
+            return story
+        except Exception as e:
+            print(f"Attempt {attempt+1} failed: {e}")
+            time.sleep(5)
+
+    return None
 
 
+# ---------- VOICE + CAPTIONS ----------
 async def generate_tts(text, out_audio):
     voice = random.choice(VOICES)
     communicate = edge_tts.Communicate(text, voice, rate="+13%")
@@ -155,6 +174,7 @@ def create_srt(audio_path, srt_path):
                 idx += 1
 
 
+# ---------- SCENE IMAGES ----------
 def fetch_image(scene, seed, out_path):
     """Generate one scene image with Pollinations (FLUX). Returns True on success."""
     prompt = f"{STYLE}. Main character: {CHARACTER}. Scene: {scene}"
@@ -223,12 +243,16 @@ def build_scene_clip(images, audio_dur, vid_id):
     return out
 
 
+# ---------- BUILD ----------
 def build_short():
     bgs = [os.path.join(RAW_DIR, x) for x in os.listdir(RAW_DIR) if x.endswith((".mp4", ".webm"))]
 
     story = generate_infinite_story()
-    vid_id = f"short_{random.randint(100000, 999999)}"
+    if story is None:
+        print("Could not create a new story. Stopping without uploading.")
+        sys.exit(1)
 
+    vid_id = f"short_{random.randint(100000, 999999)}"
     audio_path = os.path.join(TEMP_DIR, f"{vid_id}.mp3")
     srt_path = os.path.join(TEMP_DIR, f"{vid_id}.srt")
     out_video = os.path.join(READY_DIR, f"{vid_id}.mp4")
@@ -250,7 +274,7 @@ def build_short():
         scene_clip = build_scene_clip(images, audio_dur, vid_id)
     elif not bgs:
         print("Images failed and no backgrounds in raw_backgrounds/. Stopping.")
-        return
+        sys.exit(1)
     else:
         print("Image generation failed, using background video instead.")
 
@@ -285,7 +309,7 @@ def build_short():
         }, f, ensure_ascii=False, indent=2)
 
     with open(HISTORY_FILE, "a", encoding="utf-8") as f:
-        f.write(story["title"] + "\n")
+        f.write(f"{story['title']} || {story.get('premise', '')}\n")
 
     print(f"Built ready Short: {out_video}")
 
